@@ -24,12 +24,52 @@ command -v "$PYTHON" >/dev/null || {
   exit 1
 }
 
+# --- 0. Preflight: no Intel-only components ----------------------------
+# macOS Tahoe 26.4+ warns on apps that rely on Rosetta 2 ("Support Ending
+# for Intel-based Apps") and macOS 28 removes Rosetta — every Mach-O we
+# ship must contain an arm64 slice.
+require_arm64() {
+  local archs
+  archs="$(lipo -archs "$1" 2>/dev/null || true)"
+  if [[ "$archs" != *arm64* ]]; then
+    echo "Error: $1 lacks arm64 (archs: ${archs:-unreadable})" >&2
+    return 1
+  fi
+}
+
+if [ ! -f resources/ffmpeg ]; then
+  echo "Error: resources/ffmpeg missing. Run ./scripts/fetch_ffmpeg.sh first." >&2
+  exit 1
+fi
+require_arm64 resources/ffmpeg || {
+  echo "The bundled ffmpeg is Intel-only (evermeet.cx builds are x86_64-only)." >&2
+  echo "Replace it with a universal build: ./scripts/fetch_ffmpeg.sh" >&2
+  exit 1
+}
+
 # --- 1. Build ----------------------------------------------------------
 rm -rf build dist
 "$PYTHON" setup.py py2app
 
 if [ ! -d "$APP" ]; then
   echo "Build failed: $APP not found" >&2
+  exit 1
+fi
+
+# --- 1b. Verify no Intel-only Mach-O made it into the bundle -----------
+# Catches an x86_64 venv Python (and its .so extensions) as well as a bad
+# ffmpeg, before wasting a notarization round-trip.
+echo "Checking bundle for Intel-only binaries…"
+bad=0
+while IFS= read -r -d '' f; do
+  if file -b "$f" | grep -q 'Mach-O'; then
+    require_arm64 "$f" || bad=1
+  fi
+done < <(find "$APP/Contents" -type f -print0)
+if [ "$bad" -ne 0 ]; then
+  echo "Error: Intel-only binaries in the bundle. If they are Python/.so" >&2
+  echo "files, the venv was created with an x86_64 Python — recreate it" >&2
+  echo "with a native arm64/universal2 Python and rebuild." >&2
   exit 1
 fi
 

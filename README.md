@@ -57,12 +57,11 @@ The end-to-end LUFS tests will run if `ffmpeg` is on `PATH` or `resources/ffmpeg
 
 ## Build the `.app` (Developer ID signed + notarized)
 
-1. Drop a static universal2 macOS ffmpeg into `resources/ffmpeg`:
+1. Fetch a static **universal2** (arm64 + x86_64) macOS ffmpeg into `resources/ffmpeg`:
    ```bash
-   curl -L -o /tmp/ffmpeg.zip https://evermeet.cx/ffmpeg/getrelease/zip
-   unzip -o /tmp/ffmpeg.zip -d resources/
-   chmod +x resources/ffmpeg
+   ./scripts/fetch_ffmpeg.sh
    ```
+   The script pulls per-arch static builds from <https://ffmpeg.martin-riedl.de/> and merges them with `lipo`. Don't substitute an evermeet.cx build — those are x86_64-only, which makes the app depend on Rosetta 2 (macOS Tahoe 26.4+ warns about it at launch; macOS 28 removes Rosetta). The build script refuses to run with an Intel-only ffmpeg, and also fails if any Mach-O in the built bundle lacks arm64 — so the venv's Python must be a native arm64/universal2 build too.
 2. Ensure your notarytool keychain profile is set up once:
    ```bash
    xcrun notarytool store-credentials "charlufs-profile" \

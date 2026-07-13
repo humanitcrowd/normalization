@@ -165,6 +165,17 @@ Runtime locations:
   offset). Matters when synthesizing test signals. To make a file with a target
   LUFS *and* a target true peak you need a high-crest signal (a quiet continuous
   bed + a brief smooth peak), because a tone's crest factor is fixed ~3.7 dB.
+- **evermeet.cx ffmpeg builds are Intel-only, not universal2.** Early docs
+  claimed otherwise and we shipped through 1.4.1 with an x86_64-only ffmpeg
+  inside the bundle. On Apple Silicon it silently ran under Rosetta 2 —
+  until macOS Tahoe 26.4 started flagging the app at launch ("Support
+  Ending for Intel-based Apps"), and macOS 28 removes Rosetta entirely,
+  which would make normalization stop working. The evermeet.cx maintainer
+  explicitly does not provide Apple Silicon builds. Fix (v1.4.2): fetch
+  per-arch static builds from ffmpeg.martin-riedl.de and `lipo` them into
+  a universal2 binary (`scripts/fetch_ffmpeg.sh`); `build_and_sign.sh` now
+  hard-fails if `resources/ffmpeg` — or *any* Mach-O in the built bundle,
+  e.g. an x86_64 venv Python — lacks an arm64 slice.
 - **Build/run footguns:**
   - The venv **must** be active or `build_and_sign.sh` fails (`python` vs
     `python3`). It refuses to run otherwise.
@@ -185,9 +196,9 @@ Runtime locations:
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 
-# ffmpeg must be present (static universal2) before building:
-curl -L -o /tmp/ffmpeg.zip https://evermeet.cx/ffmpeg/getrelease/zip
-unzip -o /tmp/ffmpeg.zip -d resources/ && chmod +x resources/ffmpeg
+# ffmpeg must be present (static universal2, arm64 + x86_64) before building.
+# NEVER use evermeet.cx — those builds are x86_64-only (see §5):
+./scripts/fetch_ffmpeg.sh
 
 # one-shot build + sign + notarize + zip (needs Developer ID + notarytool profile):
 TEAM_ID=<TEAMID> ./scripts/build_and_sign.sh
@@ -245,4 +256,11 @@ Dev run (no build): `python -m src`.
   explicitly pass it as `-ar <source_sr>` on the apply command so loudnorm's
   internal 4× rate gets downsampled back at the end of the chain. Output SR
   now genuinely matches input SR (48k→48k, 96k→96k, 192k→192k, etc.) and
-  DAW sessions stay intact. This is the shipped version.
+  DAW sessions stay intact.
+- **1.4.2** — **build fix, no app-code changes.** Replace the bundled
+  x86_64-only evermeet.cx ffmpeg with a universal2 (arm64 + x86_64) binary
+  assembled by the new `scripts/fetch_ffmpeg.sh`, and make
+  `build_and_sign.sh` refuse to build if any shipped Mach-O lacks arm64.
+  Resolves the macOS Tahoe 26.4 "Support Ending for Intel-based Apps"
+  warning and keeps the app working after macOS 28 drops Rosetta 2. This
+  is the shipped version.

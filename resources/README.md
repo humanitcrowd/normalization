@@ -2,13 +2,20 @@
 
 ## `ffmpeg` (not committed)
 
-Static universal2 macOS build. Download from <https://evermeet.cx/ffmpeg/> before running the build:
+Static **universal2** (arm64 + x86_64) macOS build, assembled before the build by:
 
 ```bash
-curl -L -o /tmp/ffmpeg.zip https://evermeet.cx/ffmpeg/getrelease/zip
-unzip -o /tmp/ffmpeg.zip -d resources/
-chmod +x resources/ffmpeg
+./scripts/fetch_ffmpeg.sh
 ```
+
+The script downloads the latest static release builds for both architectures from <https://ffmpeg.martin-riedl.de/>, stitches them into one binary with `lipo`, and verifies the result contains arm64.
+
+> **Do not use evermeet.cx builds** — despite what older docs here said, they
+> are x86_64-only (the maintainer explicitly does not provide Apple Silicon
+> builds). Bundling one makes the app depend on Rosetta 2: macOS Tahoe 26.4+
+> shows a "Support Ending for Intel-based Apps" warning at launch, and the
+> app breaks entirely when macOS 28 removes Rosetta. `build_and_sign.sh`
+> refuses to build if `resources/ffmpeg` lacks an arm64 slice.
 
 ## `icon.icns` / `icon.png` (committed)
 
